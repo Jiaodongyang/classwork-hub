@@ -1,0 +1,1 @@
+"""Classwork Hub backend application."""

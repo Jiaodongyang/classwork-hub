@@ -36,6 +36,8 @@ education, homework, classroom-management, fastapi, react, sqlite, h5, wechat
 
 ## 初始化本地仓库
 
+本项目本地仓库已经初始化，不需要重复执行 `git init`。新环境或重新迁移仓库时可参考以下命令：
+
 在 PyCharm 的 Terminal 中执行：
 
 ```powershell
@@ -44,6 +46,8 @@ git init -b main
 git add .
 git commit -m "docs: initialize project plan and experiment log"
 ```
+
+当前正式的首次提交为 `1578ba7 docs: initialize project plan and experiment log`。
 
 如果 Git 提示未配置用户信息：
 
@@ -60,6 +64,8 @@ git config --global user.email "你的 GitHub 邮箱"
 git remote add origin https://github.com/<你的用户名>/classwork-hub.git
 git push -u origin main
 ```
+
+当前项目尚未配置 `origin`，GitHub 空仓库创建完成后再执行以上命令。
 
 如果使用 SSH：
 

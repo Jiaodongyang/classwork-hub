@@ -10,8 +10,8 @@
 | 预期规模 | 学生少于 200 人 |
 | 项目目录 | `C:\Users\lenovo\Documents\Codex\classwork-hub` |
 | 实验开始日期 | 2026-12-03 |
-| 当前阶段 | 阶段 0：需求与技术方案 |
-| 当前状态 | 需求、技术路线、实验计划和 GitHub 建仓资料已完成 |
+| 当前阶段 | 阶段 1：项目骨架、数据库与登录 |
+| 当前状态 | 阶段 1 已完成，自动测试、前端生产构建和 HTTP 冒烟验证均通过 |
 
 ### 1.1 团队分工
 
@@ -33,20 +33,21 @@
 
 ## 3. 实验环境
 
-| 项目 | 计划 |
+| 项目 | 实际环境 |
 | --- | --- |
-| 操作系统 | Windows |
+| 操作系统 | Windows 10.0.26300.0 |
 | 编辑器 | PyCharm |
-| Python | 3.11+ |
-| 前端运行时 | Node.js 20+ |
-| 后端框架 | FastAPI |
-| 数据访问 | SQLAlchemy 2.x |
+| Python | 3.12.10 |
+| 前端运行时 | Node.js 24.21.0、npm 11.19.0 |
+| 后端框架 | FastAPI 0.116.1 |
+| 数据访问 | SQLAlchemy 2.0.43 |
+| 数据校验 | Pydantic 2.11.7 |
 | 数据库 | SQLite |
-| 前端框架 | React + TypeScript + Vite |
-| 版本控制 | Git + GitHub |
+| 前端框架 | React 19.1.1、TypeScript 5.9.2、Vite 7.1.3 |
+| 版本控制 | Git 2.56.1；GitHub 远程仓库尚未配置 |
 | 运行方式 | 手机优先 H5，微信内通过链接访问 |
 
-实际环境版本在阶段 1 开始后记录。
+本机没有可直接调用的系统 Python，验收使用项目内隔离解释器 `.tools/python312/python.exe`。`.tools/` 已加入 `.gitignore`，不会进入仓库；其他开发环境可按 README 创建 `.venv`。
 
 ## 4. 关键技术决策
 
@@ -119,9 +120,9 @@ classwork-hub/
 
 ### 阶段 1：项目骨架、数据库与登录
 
-状态：计划中
+状态：已完成（2026-12-03）
 
-计划内容：
+实际完成：
 
 - 创建 FastAPI 后端、React 前端和测试目录。
 - 建立 SQLite 数据库连接和模型。
@@ -131,6 +132,8 @@ classwork-hub/
 - 完成登录态保存、退出登录和刷新恢复。
 - 提供老师首页和学生首页。
 - 加入演示账号和种子数据。
+- 编写 `docs/API.md`、`docs/TESTING.md`、`docs/DEPLOYMENT.md` 和 `docs/DATABASE.md`。
+- 前端支持手机窄屏布局、登录过期提示、演示账号快捷填入和退出登录。
 
 验收标准：
 
@@ -140,7 +143,20 @@ classwork-hub/
 - 8 张表均能在数据库中创建。
 - 前端和后端都能正常启动。
 
-实验记录：完成日期、实际环境版本、测试结果、问题与修复待填写。
+实际验收结果：
+
+- 后端自动测试命令：`.tools\python312\python.exe -m pytest`。
+- 后端测试结果：`8 passed, 1 warning in 2.64s`；警告来自 Starlette 测试客户端依赖的 anyio 弃用别名，不影响当前功能。
+- 前端构建命令：`npm.cmd run build`。
+- 前端构建结果：TypeScript 严格检查通过，Vite 转换 34 个模块并成功生成 `frontend/dist`。
+- HTTP 冒烟结果：`GET /api/health` 返回 `ok`；演示老师登录后 `/api/auth/me` 返回 `teacher`；演示学生登录后返回 `student`。
+- 静态页面结果：FastAPI 托管构建后的前端页面，`GET /` 返回 `200`、`text/html; charset=utf-8`，页面包含 React 根节点。
+- 数据库文件、上传文件、`.env`、`.tools`、`node_modules` 和 `frontend/dist` 均不进入 Git。
+
+阶段边界：
+
+- 当前只完成认证与身份分流，没有班级、作业、试卷、公告或统计业务接口。
+- 手机窄屏页面已实现响应式样式，仍待阶段 5 在真实手机和微信内置浏览器中完成视觉验收。
 
 ### 阶段 2：班级管理
 
@@ -315,6 +331,13 @@ classwork-hub/
 
 > 面向中小型补习班的移动端班级作业与试卷管理平台：班级邀请、作业提交与批改、试卷库、公告和统计。
 
+本地仓库状态：
+
+- 正式项目目录：`C:\Users\lenovo\Documents\Codex\classwork-hub`。
+- 首次文档提交：`1578ba7 docs: initialize project plan and experiment log`。
+- 阶段 1 提交：`feat: add project skeleton and authentication`（当前 `main` 分支）。
+- GitHub 远程地址和 `origin` 尚未配置，因此当前无法执行真实推送。
+
 建议提交粒度：
 
 1. `docs: initialize project plan and experiment log`
@@ -332,7 +355,10 @@ classwork-hub/
 
 | 日期 | 问题 | 原因 | 处理 | 结果 |
 | --- | --- | --- | --- | --- |
-| 2026-12-03 | 终端切换 D 盘工作目录时初始化失败 | Codex 工作区仍指向原目录 | 在 Codex 中打开 D 盘项目目录 | 已恢复 |
+| 2026-12-03 | 无法在 D 盘正式目录继续初始化 | Codex 工作区和沙箱权限未覆盖 D 盘目标目录 | 按用户确认改回 C 盘 `C:\Users\lenovo\Documents\Codex\classwork-hub`，D 盘原文件未改动 | 已恢复 |
+| 2026-12-03 | 本机没有可直接调用的 Python | 系统未安装全局 Python 命令 | 在项目内解压隔离 Python 3.12.10，并把 `.tools/` 加入忽略规则 | 已恢复 |
+| 2026-12-03 | Vite 类型检查提示 `import.meta.env` 不存在 | 缺少 Vite 客户端类型声明 | 新增 `frontend/src/vite-env.d.ts` | 已修复 |
+| 2026-12-03 | Vite 打包 TS 配置时提示上层目录访问被拒绝 | Windows 沙箱限制 esbuild 读取项目上级目录 | 在 npm 脚本中使用 `vite --configLoader runner` | 生产构建成功 |
 | 2026-12-03 | 尚未配置微信公众号授权 | 缺少 AppID、AppSecret 和回调域名 | 第一版先使用手机号密码登录 | 待后续扩展 |
 
 ## 12. 每日实验记录模板
@@ -368,5 +394,5 @@ classwork-hub/
 
 ## 13. 当前结论
 
-项目已完成需求梳理和技术选型，可以进入阶段 1。下一项工作应优先建立 Python FastAPI 后端、React 前端和 8 张数据库表，随后完成登录与身份分流。阶段 1 结束前不进入班级和作业业务开发。
+项目已完成阶段 1：FastAPI/React 骨架、8 张业务表、手机号注册登录、令牌恢复、老师/学生身份分流和基础测试均已落地。下一步进入阶段 2 的建班、6 位邀请码、学生入班和班级列表；在此之前不能把班级、作业、试卷、公告或统计描述为已完成功能。
 
