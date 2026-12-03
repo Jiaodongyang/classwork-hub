@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import BACKEND_DIR, settings
 from .database import SessionLocal, init_db
 from .routes.auth import router as auth_router
+from .routes.classes import router as classes_router
 from .schemas import HealthResponse
 from .seed import seed_demo_users
 
@@ -45,6 +46,7 @@ def health() -> HealthResponse:
 
 
 app.include_router(auth_router, prefix="/api")
+app.include_router(classes_router, prefix="/api")
 
 
 frontend_dist = Path(BACKEND_DIR).parent / "frontend" / "dist"

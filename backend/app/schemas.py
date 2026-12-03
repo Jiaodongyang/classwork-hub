@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     StringConstraints,
     field_validator,
 )
@@ -15,6 +16,9 @@ PhoneNumber = Annotated[str, StringConstraints(pattern=r"^1[3-9]\d{9}$")]
 Password = Annotated[str, StringConstraints(min_length=8, max_length=72)]
 DisplayName = Annotated[str, StringConstraints(min_length=2, max_length=30)]
 UserRole = Literal["teacher", "student"]
+ClassName = Annotated[str, StringConstraints(min_length=2, max_length=80)]
+SubjectName = Annotated[str, StringConstraints(min_length=2, max_length=40)]
+GradeName = Annotated[str, StringConstraints(min_length=2, max_length=40)]
 
 
 class RegisterRequest(BaseModel):
@@ -61,6 +65,54 @@ class AuthResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: UserRead
+
+
+class ClassCreateRequest(BaseModel):
+    name: ClassName
+    subject: SubjectName
+    grade: GradeName
+
+    @field_validator("name", "subject", "grade")
+    @classmethod
+    def normalize_text(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if len(normalized) < 2:
+            raise ValueError("班级信息至少需要 2 个字符")
+        return normalized
+
+
+class ClassJoinRequest(BaseModel):
+    invite_code: str = Field(min_length=6, max_length=6)
+
+    @field_validator("invite_code", mode="before")
+    @classmethod
+    def normalize_invite_code(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        normalized = value.strip().upper()
+        if len(normalized) != 6 or not normalized.isalnum():
+            raise ValueError("邀请码应为 6 位字母或数字")
+        return normalized
+
+
+class ClassSummary(BaseModel):
+    id: int
+    name: str
+    subject: str
+    grade: str
+    invite_code: str
+    teacher_id: int
+    teacher_name: str
+    member_count: int
+    created_at: datetime
+    joined_at: datetime | None = None
+
+
+class ClassMemberRead(BaseModel):
+    user_id: int
+    name: str
+    phone: str
+    joined_at: datetime
 
 
 class HealthResponse(BaseModel):

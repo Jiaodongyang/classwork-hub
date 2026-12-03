@@ -1,5 +1,9 @@
 import type {
   AuthResponse,
+  ClassMember,
+  ClassSummary,
+  CreateClassPayload,
+  JoinClassPayload,
   LoginPayload,
   RegisterPayload,
   User,
@@ -100,4 +104,36 @@ export async function login(payload: LoginPayload): Promise<AuthResponse> {
 
 export async function getCurrentUser(): Promise<User> {
   return request<User>("/auth/me");
+}
+
+export async function createClass(
+  payload: CreateClassPayload,
+): Promise<ClassSummary> {
+  return request<ClassSummary>("/classes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listClasses(): Promise<ClassSummary[]> {
+  return request<ClassSummary[]>("/classes");
+}
+
+export async function getClass(classId: number): Promise<ClassSummary> {
+  return request<ClassSummary>(`/classes/${classId}`);
+}
+
+export async function joinClass(
+  payload: JoinClassPayload,
+): Promise<ClassSummary> {
+  return request<ClassSummary>("/classes/join", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listClassMembers(
+  classId: number,
+): Promise<ClassMember[]> {
+  return request<ClassMember[]>(`/classes/${classId}/members`);
 }
