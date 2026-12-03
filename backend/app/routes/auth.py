@@ -7,7 +7,13 @@ from sqlalchemy.exc import IntegrityError
 from ..config import settings
 from ..dependencies import CurrentUser, DbSession
 from ..models import User
-from ..schemas import AuthResponse, LoginRequest, RegisterRequest, UserRead
+from ..schemas import (
+    AuthResponse,
+    LoginRequest,
+    ProfileUpdateRequest,
+    RegisterRequest,
+    UserRead,
+)
 from ..security import create_access_token, hash_password, verify_password
 
 
@@ -40,6 +46,7 @@ def register(payload: RegisterRequest, db: DbSession) -> AuthResponse:
         password_hash=hash_password(payload.password),
         name=payload.name,
         role=payload.role,
+        grades=payload.grades,
     )
     db.add(user)
     try:
@@ -61,6 +68,7 @@ def login(payload: LoginRequest, db: DbSession) -> AuthResponse:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="手机号或密码错误",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
         raise HTTPException(
@@ -72,4 +80,24 @@ def login(payload: LoginRequest, db: DbSession) -> AuthResponse:
 
 @router.get("/me", response_model=UserRead)
 def me(current_user: CurrentUser) -> User:
+    return current_user
+
+
+@router.patch("/me", response_model=UserRead)
+def update_me(
+    payload: ProfileUpdateRequest,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> User:
+    if payload.name is not None:
+        current_user.name = payload.name
+    if payload.grades is not None:
+        if current_user.role == "student" and len(payload.grades) != 1:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="学生只能选择一个年级",
+            )
+        current_user.grades = payload.grades
+    db.commit()
+    db.refresh(current_user)
     return current_user

@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..dependencies import CurrentUser, DbSession, StudentUser, TeacherUser
+from ..grade_scope import INTERNAL_GRADE_WORKSPACE_SUBJECT
 from ..models import Class, ClassMember, User
 from ..schemas import (
     ClassCreateRequest,
@@ -20,6 +21,7 @@ from ..schemas import (
 router = APIRouter(prefix="/classes", tags=["班级"])
 
 INVITE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+MAX_CLASS_STUDENTS = 200
 
 
 def _generate_invite_code() -> str:
@@ -42,13 +44,15 @@ def _class_summary(
     teacher_name: str,
     member_count: int,
     joined_at: datetime | None = None,
+    *,
+    invite_code: str | None = None,
 ) -> ClassSummary:
     return ClassSummary(
         id=classroom.id,
         name=classroom.name,
         subject=classroom.subject,
         grade=classroom.grade,
-        invite_code=classroom.invite_code,
+        invite_code=invite_code,
         teacher_id=classroom.teacher_id,
         teacher_name=teacher_name,
         member_count=member_count,
@@ -78,7 +82,12 @@ def create_class(
             db.rollback()
             continue
         db.refresh(classroom)
-        return _class_summary(classroom, teacher.name, 0)
+        return _class_summary(
+            classroom,
+            teacher.name,
+            0,
+            invite_code=classroom.invite_code,
+        )
 
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -99,11 +108,19 @@ def list_classes(current_user: CurrentUser, db: DbSession) -> list[ClassSummary]
             )
             .join(User, User.id == Class.teacher_id)
             .outerjoin(member_counts, member_counts.c.class_id == Class.id)
-            .where(Class.teacher_id == current_user.id)
+            .where(
+                Class.teacher_id == current_user.id,
+                Class.subject != INTERNAL_GRADE_WORKSPACE_SUBJECT,
+            )
             .order_by(Class.created_at.desc(), Class.id.desc())
         ).all()
         return [
-            _class_summary(classroom, teacher_name, member_count)
+            _class_summary(
+                classroom,
+                teacher_name,
+                member_count,
+                invite_code=classroom.invite_code,
+            )
             for classroom, teacher_name, member_count in rows
         ]
 
@@ -117,7 +134,10 @@ def list_classes(current_user: CurrentUser, db: DbSession) -> list[ClassSummary]
         .join(ClassMember, ClassMember.class_id == Class.id)
         .join(User, User.id == Class.teacher_id)
         .outerjoin(member_counts, member_counts.c.class_id == Class.id)
-        .where(ClassMember.user_id == current_user.id)
+        .where(
+            ClassMember.user_id == current_user.id,
+            Class.subject != INTERNAL_GRADE_WORKSPACE_SUBJECT,
+        )
         .order_by(ClassMember.joined_at.desc(), Class.id.desc())
     ).all()
     return [
@@ -155,6 +175,17 @@ def join_class(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="你已经加入这个班级",
+        )
+
+    member_count = db.scalar(
+        select(func.count(ClassMember.id)).where(
+            ClassMember.class_id == classroom.id
+        )
+    ) or 0
+    if member_count >= MAX_CLASS_STUDENTS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"班级人数已达 {MAX_CLASS_STUDENTS} 人上限，请联系老师",
         )
 
     membership = ClassMember(class_id=classroom.id, user_id=student.id)
@@ -229,6 +260,9 @@ def get_class(
         teacher_name or "",
         member_count or 0,
         membership.joined_at if membership is not None else None,
+        invite_code=(
+            classroom.invite_code if current_user.role == "teacher" else None
+        ),
     )
 
 

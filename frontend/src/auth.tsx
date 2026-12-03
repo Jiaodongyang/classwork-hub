@@ -13,10 +13,12 @@ import {
   login as loginRequest,
   register as registerRequest,
   storeToken,
+  updateCurrentUser,
 } from "./api/client";
 import type {
   LoginPayload,
   RegisterPayload,
+  UpdateProfilePayload,
   User,
 } from "./types";
 
@@ -25,6 +27,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (payload: LoginPayload) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
+  updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
   logout: () => void;
   sessionExpired: boolean;
   acknowledgeExpiredSession: () => void;
@@ -36,6 +39,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+
+  useEffect(() => {
+    function handleExpired(): void {
+      clearStoredToken();
+      setUser(null);
+      setSessionExpired(true);
+    }
+
+    window.addEventListener("classwork-session-expired", handleExpired);
+    return () =>
+      window.removeEventListener("classwork-session-expired", handleExpired);
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -82,6 +97,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(result.user);
   }
 
+  async function updateProfile(payload: UpdateProfilePayload): Promise<void> {
+    const updatedUser = await updateCurrentUser(payload);
+    setUser(updatedUser);
+  }
+
   function logout(): void {
     clearStoredToken();
     setUser(null);
@@ -95,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         login,
         register,
+        updateProfile,
         logout,
         sessionExpired,
         acknowledgeExpiredSession: () => setSessionExpired(false),

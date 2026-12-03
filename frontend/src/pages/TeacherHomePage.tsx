@@ -1,321 +1,281 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 
-import {
-  createClass,
-  listClassMembers,
-  listClasses,
-} from "../api/client";
+import { getGradeDashboard } from "../api/client";
 import { useAuth } from "../auth";
-import type {
-  ClassMember,
-  ClassSummary,
-  CreateClassPayload,
-} from "../types";
+import { AnnouncementBoard } from "../components/AnnouncementBoard";
+import { AssignmentWorkspace } from "../components/AssignmentWorkspace";
+import { DashboardShell, type DashboardTab } from "../components/DashboardShell";
+import { GradeStudentList } from "../components/GradeStudentList";
+import { PanelState } from "../components/PanelState";
+import { PaperLibrary } from "../components/PaperLibrary";
+import { ProfileDialog } from "../components/ProfileDialog";
+import type { GradeDashboard } from "../types";
+import {
+  formatDateTime,
+  formatGrades,
+  messageFor,
+} from "../utils/format";
 
-const EMPTY_FORM: CreateClassPayload = {
-  name: "",
-  subject: "",
-  grade: "",
-};
+type TeacherTab =
+  | "home"
+  | "assignments"
+  | "papers"
+  | "announcements"
+  | "students";
 
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(value));
-}
-
-function messageFor(error: unknown): string {
-  return error instanceof Error ? error.message : "操作失败，请稍后重试";
-}
+const TABS: DashboardTab[] = [
+  { id: "home", label: "首页", shortLabel: "首页" },
+  { id: "assignments", label: "作业", shortLabel: "作业" },
+  { id: "papers", label: "试卷", shortLabel: "试卷" },
+  { id: "announcements", label: "公告", shortLabel: "公告" },
+  { id: "students", label: "学生", shortLabel: "学生" },
+];
 
 export function TeacherHomePage() {
   const { user, logout } = useAuth();
-  const [classes, setClasses] = useState<ClassSummary[]>([]);
-  const [form, setForm] = useState<CreateClassPayload>(EMPTY_FORM);
-  const [loadingClasses, setLoadingClasses] = useState(true);
-  const [classesError, setClassesError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createdClass, setCreatedClass] = useState<ClassSummary | null>(null);
-  const [copiedClassId, setCopiedClassId] = useState<number | null>(null);
-  const [expandedClassId, setExpandedClassId] = useState<number | null>(null);
-  const [membersByClass, setMembersByClass] = useState<
-    Record<number, ClassMember[]>
-  >({});
-  const [loadingMembersId, setLoadingMembersId] = useState<number | null>(null);
-  const [membersError, setMembersError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TeacherTab>("home");
+  const [dashboard, setDashboard] = useState<GradeDashboard | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
-
-    listClasses()
-      .then((result) => {
+    setLoading(true);
+    setError("");
+    getGradeDashboard()
+      .then((data) => {
         if (active) {
-          setClasses(result);
-          setClassesError(null);
+          setDashboard(data);
         }
       })
-      .catch((error: unknown) => {
+      .catch((loadError: unknown) => {
         if (active) {
-          setClassesError(messageFor(error));
+          setError(messageFor(loadError));
         }
       })
       .finally(() => {
         if (active) {
-          setLoadingClasses(false);
+          setLoading(false);
         }
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshKey]);
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCreating(true);
-    setCreateError(null);
-    setCreatedClass(null);
-
-    try {
-      const classroom = await createClass(form);
-      setClasses((current) => [classroom, ...current]);
-      setCreatedClass(classroom);
-      setForm(EMPTY_FORM);
-    } catch (error) {
-      setCreateError(messageFor(error));
-    } finally {
-      setCreating(false);
-    }
+  if (!user) {
+    return null;
   }
 
-  async function copyInviteCode(classroom: ClassSummary) {
-    try {
-      await navigator.clipboard.writeText(classroom.invite_code);
-      setCopiedClassId(classroom.id);
-      window.setTimeout(() => {
-        setCopiedClassId((current) =>
-          current === classroom.id ? null : current,
-        );
-      }, 1800);
-    } catch {
-      setClassesError("复制失败，请长按邀请码手动复制");
-    }
-  }
-
-  async function toggleMembers(classroom: ClassSummary) {
-    if (expandedClassId === classroom.id) {
-      setExpandedClassId(null);
-      return;
-    }
-
-    setExpandedClassId(classroom.id);
-    setMembersError(null);
-    if (membersByClass[classroom.id]) {
-      return;
-    }
-
-    setLoadingMembersId(classroom.id);
-    try {
-      const members = await listClassMembers(classroom.id);
-      setMembersByClass((current) => ({
-        ...current,
-        [classroom.id]: members,
-      }));
-    } catch (error) {
-      setMembersError(messageFor(error));
-    } finally {
-      setLoadingMembersId(null);
-    }
-  }
+  const grades = user.grades;
 
   return (
-    <main className="dashboard-shell">
-      <header className="topbar">
+    <>
+      <DashboardShell
+        user={user}
+        activeTab={activeTab}
+        tabs={TABS}
+        onTabChange={(tab) => setActiveTab(tab as TeacherTab)}
+        onProfile={() => setProfileOpen(true)}
+        onLogout={logout}
+      >
+        {activeTab === "home" && (
+          <TeacherOverview
+            dashboard={dashboard}
+            grades={grades}
+            loading={loading}
+            error={error}
+            onRetry={() => setRefreshKey((current) => current + 1)}
+            onOpenAssignments={() => setActiveTab("assignments")}
+            onOpenStudents={() => setActiveTab("students")}
+          />
+        )}
+        {activeTab === "assignments" && (
+          <AssignmentWorkspace
+            role="teacher"
+            grades={grades}
+            onChanged={() => setRefreshKey((current) => current + 1)}
+          />
+        )}
+        {activeTab === "papers" && (
+          <PaperLibrary role="teacher" grades={grades} />
+        )}
+        {activeTab === "announcements" && (
+          <AnnouncementBoard role="teacher" grades={grades} />
+        )}
+        {activeTab === "students" && <GradeStudentList grades={grades} />}
+      </DashboardShell>
+      <ProfileDialog
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+      />
+    </>
+  );
+}
+
+function TeacherOverview({
+  dashboard,
+  grades,
+  loading,
+  error,
+  onRetry,
+  onOpenAssignments,
+  onOpenStudents,
+}: {
+  dashboard: GradeDashboard | null;
+  grades: GradeDashboard["grades"];
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+  onOpenAssignments: () => void;
+  onOpenStudents: () => void;
+}) {
+  return (
+    <section className="workspace-section">
+      <article className="welcome-card teacher">
         <div>
           <p className="eyebrow">老师工作台</p>
-          <h1>{user?.name}，今天好</h1>
-        </div>
-        <button className="text-button" type="button" onClick={logout}>
-          退出登录
-        </button>
-      </header>
-
-      <section className="welcome-card teacher">
-        <div>
-          <p className="eyebrow">班级功能已接通</p>
-          <h2>创建班级，分享邀请码</h2>
+          <h2>{formatGrades(grades)}，直接发布与批改</h2>
           <p>
-            这里是等待设计草图期间使用的简单功能版。建班、邀请码和成员名单已经可以
-            实际使用，后续会按草图统一调整页面。
+            年级就是管理单元，不创建班级、不发邀请码。每个年级人数不多，
+            你可以在同一账号中切换发布范围并查看对应学生。
           </p>
         </div>
-        <span className="status-pill">老师</span>
-      </section>
+        <span className="status-pill">管理 {grades.length} 个年级</span>
+      </article>
 
-      <section className="class-panel">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">新班级</p>
-            <h2>填写基本信息</h2>
+      {error && (
+        <PanelState title="首页数据加载失败" detail={error} tone="error" />
+      )}
+      {loading ? (
+        <PanelState title="正在汇总三个年级的数据…" />
+      ) : dashboard ? (
+        <>
+          <div className="metric-grid teacher-metrics">
+            <article>
+              <span>管理年级</span>
+              <strong>{dashboard.grades.length}</strong>
+              <p>{formatGrades(dashboard.grades)}</p>
+            </article>
+            <article>
+              <span>学生人数</span>
+              <strong>{dashboard.student_count}</strong>
+              <p>所管理年级的学生总数</p>
+            </article>
+            <article>
+              <span>待批改</span>
+              <strong>{dashboard.pending_grading_count}</strong>
+              <p>已提交、等待老师处理</p>
+            </article>
+            <article>
+              <span>7 天内截止</span>
+              <strong>{dashboard.due_soon_count}</strong>
+              <p>临近截止的年级作业</p>
+            </article>
           </div>
-        </div>
-        <form className="class-form" onSubmit={handleCreate}>
-          <label className="form-field">
-            <span>班级名称</span>
-            <input
-              required
-              minLength={2}
-              maxLength={80}
-              value={form.name}
-              placeholder="例如：初二数学 A 班"
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-            />
-          </label>
-          <div className="form-row">
-            <label className="form-field">
-              <span>学科</span>
-              <input
-                required
-                minLength={2}
-                maxLength={40}
-                value={form.subject}
-                placeholder="例如：数学"
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    subject: event.target.value,
-                  }))
-                }
-              />
-            </label>
-            <label className="form-field">
-              <span>年级</span>
-              <input
-                required
-                minLength={2}
-                maxLength={40}
-                value={form.grade}
-                placeholder="例如：八年级"
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    grade: event.target.value,
-                  }))
-                }
-              />
-            </label>
-          </div>
-          {createError && (
-            <p className="notice error" role="alert">
-              {createError}
-            </p>
-          )}
-          <button className="primary-button" type="submit" disabled={creating}>
-            {creating ? "正在创建…" : "创建班级并生成邀请码"}
-          </button>
-        </form>
-        {createdClass && (
-          <div className="notice success" role="status">
-            “{createdClass.name}”创建成功，邀请码为{" "}
-            <strong>{createdClass.invite_code}</strong>
-          </div>
-        )}
-      </section>
 
-      <section className="class-panel">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">我的班级</p>
-            <h2>共 {classes.length} 个</h2>
-          </div>
-          <span>学生凭邀请码加入</span>
-        </div>
-
-        {classesError && (
-          <p className="notice error" role="alert">
-            {classesError}
-          </p>
-        )}
-        {loadingClasses ? (
-          <p className="inline-loading">正在读取班级…</p>
-        ) : classes.length === 0 ? (
-          <div className="empty-state">
-            <p>还没有创建班级</p>
-            <small>填写上方信息后，系统会生成唯一的 6 位邀请码。</small>
-          </div>
-        ) : (
-          <div className="class-list">
-            {classes.map((classroom) => (
-              <article className="class-card" key={classroom.id}>
-                <div className="class-card-heading">
-                  <div>
-                    <span className="class-tag">
-                      {classroom.subject} · {classroom.grade}
-                    </span>
-                    <h3>{classroom.name}</h3>
-                  </div>
-                  <strong>{classroom.member_count} 人</strong>
-                </div>
-                <p className="class-meta">
-                  创建于 {formatDate(classroom.created_at)}
-                </p>
-                <div className="invite-box">
-                  <div>
-                    <span>班级邀请码</span>
-                    <strong>{classroom.invite_code}</strong>
-                  </div>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => copyInviteCode(classroom)}
-                  >
-                    {copiedClassId === classroom.id ? "已复制" : "复制"}
-                  </button>
-                </div>
-                <button
-                  className="secondary-button member-toggle"
-                  type="button"
-                  aria-expanded={expandedClassId === classroom.id}
-                  onClick={() => toggleMembers(classroom)}
-                >
-                  {expandedClassId === classroom.id ? "收起成员" : "查看成员"}
+          <article className="content-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">待办作业</p>
+                <h3>尚未截止的发布任务</h3>
+              </div>
+              <div className="inline-actions">
+                <button className="text-button" type="button" onClick={onOpenStudents}>
+                  查看学生
                 </button>
-                {expandedClassId === classroom.id && (
-                  <div className="member-list">
-                    {loadingMembersId === classroom.id ? (
-                      <p className="inline-loading">正在读取成员…</p>
-                    ) : membersError ? (
-                      <p className="notice error" role="alert">
-                        {membersError}
-                      </p>
-                    ) : (membersByClass[classroom.id]?.length ?? 0) === 0 ? (
-                      <p className="empty-members">暂无学生加入</p>
-                    ) : (
-                      membersByClass[classroom.id]?.map((member) => (
-                        <div className="member-item" key={member.user_id}>
-                          <div>
-                            <strong>{member.name}</strong>
-                            <span>{member.phone}</span>
-                          </div>
-                          <small>{formatDate(member.joined_at)} 加入</small>
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={onOpenAssignments}
+                >
+                  全部作业
+                </button>
+              </div>
+            </div>
+            {dashboard.todo_assignments.length === 0 ? (
+              <PanelState
+                title="当前没有进行中的作业"
+                detail="进入“作业”页，选择年级后即可发布。"
+              />
+            ) : (
+              <div className="card-list compact-list">
+                {dashboard.todo_assignments.map((assignment) => (
+                  <button
+                    className="assignment-card"
+                    type="button"
+                    key={assignment.id}
+                    onClick={onOpenAssignments}
+                  >
+                    <div className="assignment-card-top">
+                      <div>
+                        <div className="tag-row">
+                          {assignment.target_grades.map((grade) => (
+                            <span className="grade-tag" key={grade}>
+                              {grade}
+                            </span>
+                          ))}
                         </div>
-                      ))
-                    )}
+                        <h3>{assignment.title}</h3>
+                      </div>
+                      <span className="status-chip">查看</span>
+                    </div>
+                    <div className="card-meta">
+                      <span>截止 {formatDateTime(assignment.due_at)}</span>
+                      <span>{assignment.teacher_name}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </article>
+
+          <article className="content-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">最近通知</p>
+                <h3>已发布公告</h3>
+              </div>
+            </div>
+            {dashboard.recent_announcements.length === 0 ? (
+              <PanelState title="暂时没有公告" />
+            ) : (
+              <div className="announcement-list compact-list">
+                {dashboard.recent_announcements.map((announcement) => (
+                  <div className="announcement-card static-card" key={announcement.id}>
+                    <div>
+                      <div className="tag-row">
+                        {announcement.target_grades.map((grade) => (
+                          <span className="grade-tag subtle" key={grade}>
+                            {grade}
+                          </span>
+                        ))}
+                      </div>
+                      <h3>{announcement.title}</h3>
+                      <p className="clamp-two">{announcement.content}</p>
+                      <small>{formatDateTime(announcement.created_at)}</small>
+                    </div>
                   </div>
-                )}
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-    </main>
+                ))}
+              </div>
+            )}
+          </article>
+        </>
+      ) : (
+        <PanelState
+          title="暂时无法显示首页"
+          detail="请稍后重试。"
+          tone="error"
+        />
+      )}
+      {error && (
+        <button className="secondary-button" type="button" onClick={onRetry}>
+          重新加载
+        </button>
+      )}
+    </section>
   );
 }

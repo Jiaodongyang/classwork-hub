@@ -3,6 +3,9 @@ from __future__ import annotations
 import re
 
 from fastapi.testclient import TestClient
+import pytest
+
+import app.routes.classes as class_routes
 
 
 def _register(client: TestClient, payload: dict[str, str]) -> tuple[str, int]:
@@ -117,6 +120,74 @@ def test_student_can_join_multiple_classes_and_both_sides_see_them(
     }
 
 
+def test_invite_code_is_only_visible_to_the_class_teacher(
+    client: TestClient,
+    teacher_payload: dict[str, str],
+    student_payload: dict[str, str],
+) -> None:
+    teacher_token, _teacher_id = _register(client, teacher_payload)
+    student_token, _student_id = _register(client, student_payload)
+    classroom = _create_class(client, teacher_token)
+
+    joined = client.post(
+        "/api/classes/join",
+        headers=_headers(student_token),
+        json={"invite_code": classroom["invite_code"]},
+    )
+    teacher_detail = client.get(
+        f"/api/classes/{classroom['id']}",
+        headers=_headers(teacher_token),
+    )
+    student_detail = client.get(
+        f"/api/classes/{classroom['id']}",
+        headers=_headers(student_token),
+    )
+    student_list = client.get("/api/classes", headers=_headers(student_token))
+
+    assert joined.status_code == 201
+    assert joined.json()["invite_code"] is None
+    assert teacher_detail.json()["invite_code"] == classroom["invite_code"]
+    assert student_detail.json()["invite_code"] is None
+    assert student_list.json()[0]["invite_code"] is None
+
+
+def test_class_student_capacity_is_enforced(
+    client: TestClient,
+    teacher_payload: dict[str, str],
+    student_payload: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(class_routes, "MAX_CLASS_STUDENTS", 1)
+    teacher_token, _teacher_id = _register(client, teacher_payload)
+    first_student_token, _first_student_id = _register(client, student_payload)
+    second_student_token, _second_student_id = _register(
+        client,
+        {
+            "phone": "13900000003",
+            "password": "Student123",
+            "name": "陈同学",
+            "role": "student",
+            "grades": ["高二"],
+        },
+    )
+    classroom = _create_class(client, teacher_token)
+
+    first_join = client.post(
+        "/api/classes/join",
+        headers=_headers(first_student_token),
+        json={"invite_code": classroom["invite_code"]},
+    )
+    second_join = client.post(
+        "/api/classes/join",
+        headers=_headers(second_student_token),
+        json={"invite_code": classroom["invite_code"]},
+    )
+
+    assert first_join.status_code == 201
+    assert second_join.status_code == 409
+    assert second_join.json()["detail"] == "班级人数已达 1 人上限，请联系老师"
+
+
 def test_duplicate_join_and_invalid_invite_code_have_chinese_errors(
     client: TestClient,
     teacher_payload: dict[str, str],
@@ -180,6 +251,7 @@ def test_class_detail_rejects_non_members_and_owner_can_see_members(
             "password": "Student123",
             "name": "陈同学",
             "role": "student",
+            "grades": ["高二"],
         },
     )
     classroom = _create_class(client, teacher_token)
@@ -235,6 +307,7 @@ def test_other_teacher_cannot_view_members(
             "password": "Teacher123",
             "name": "赵老师",
             "role": "teacher",
+            "grades": ["高一", "高二", "高三"],
         },
     )
     classroom = _create_class(client, owner_token)

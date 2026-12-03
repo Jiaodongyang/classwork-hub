@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 
 import { useAuth } from "../auth";
-import type { UserRole } from "../types";
+import { GradePicker } from "../components/GradePicker";
+import { GRADES, type Grade, type UserRole } from "../types";
 
 type AuthMode = "login" | "register";
 
@@ -14,6 +15,8 @@ export function AuthPage() {
     useAuth();
   const [mode, setMode] = useState<AuthMode>("login");
   const [role, setRole] = useState<UserRole>("student");
+  const [studentGrade, setStudentGrade] = useState<Grade | null>(null);
+  const [teacherGrades, setTeacherGrades] = useState<Grade[]>([...GRADES]);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -25,6 +28,11 @@ export function AuthPage() {
     setMode(nextMode);
     setError("");
     acknowledgeExpiredSession();
+  }
+
+  function changeRole(nextRole: UserRole): void {
+    setRole(nextRole);
+    setError("");
   }
 
   function fillDemo(selectedRole: UserRole): void {
@@ -40,16 +48,35 @@ export function AuthPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
     if (mode === "register" && password !== confirmPassword) {
       setError("两次输入的密码不一致");
       return;
     }
+    if (mode === "register" && role === "student" && !studentGrade) {
+      setError("请先选择你的年级");
+      return;
+    }
+    if (mode === "register" && role === "teacher" && !teacherGrades.length) {
+      setError("老师至少选择一个管理年级");
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (mode === "login") {
         await login({ phone, password });
       } else {
-        await register({ phone, name, password, role });
+        await register({
+          phone,
+          name,
+          password,
+          role,
+          grades:
+            role === "student"
+              ? [studentGrade as Grade]
+              : teacherGrades,
+        });
       }
     } catch (submitError) {
       setError(readableError(submitError));
@@ -61,17 +88,17 @@ export function AuthPage() {
   return (
     <main className="auth-shell">
       <section className="brand-panel" aria-label="产品介绍">
-        <div className="brand-mark">班</div>
+        <div className="brand-mark">课</div>
         <p className="eyebrow">Classwork Hub</p>
-        <h1>班级作业，清楚一点。</h1>
+        <h1>作业和反馈，别再散落。</h1>
         <p className="brand-copy">
-          面向中小型补习班的手机端作业管理工具。发布、提交、批改和反馈，
-          都在一个链接里完成。
+          面向小班教学的手机端作业空间。学生按年级进入，老师直接向高一、
+          高二、高三发布作业、试卷和公告。
         </p>
         <div className="brand-points">
+          <span>年级直达</span>
+          <span>无需邀请码</span>
           <span>手机优先</span>
-          <span>中文界面</span>
-          <span>数据留在自有服务器</span>
         </div>
       </section>
 
@@ -95,9 +122,9 @@ export function AuthPage() {
 
         <div className="card-heading">
           <p className="eyebrow">
-            {mode === "login" ? "欢迎回来" : "建立你的账号"}
+            {mode === "login" ? "欢迎回来" : "一次填写，账号即保存"}
           </p>
-          <h2>{mode === "login" ? "进入班课" : "选择身份并注册"}</h2>
+          <h2>{mode === "login" ? "进入你的年级空间" : "选择身份和年级"}</h2>
         </div>
 
         {sessionExpired && (
@@ -117,10 +144,10 @@ export function AuthPage() {
                     name="role"
                     value="student"
                     checked={role === "student"}
-                    onChange={() => setRole("student")}
+                    onChange={() => changeRole("student")}
                   />
                   <span>我是学生</span>
-                  <small>加入班级、提交作业</small>
+                  <small>选择一个年级，查看本年级任务</small>
                 </label>
                 <label className={role === "teacher" ? "selected" : ""}>
                   <input
@@ -128,12 +155,38 @@ export function AuthPage() {
                     name="role"
                     value="teacher"
                     checked={role === "teacher"}
-                    onChange={() => setRole("teacher")}
+                    onChange={() => changeRole("teacher")}
                   />
                   <span>我是老师</span>
-                  <small>管理班级、批改反馈</small>
+                  <small>默认管理高一、高二、高三</small>
                 </label>
               </fieldset>
+
+              {role === "student" ? (
+                <div className="grade-select-block">
+                  <span className="field-label">你的年级</span>
+                  <GradePicker
+                    selected={studentGrade ? [studentGrade] : []}
+                    available={[...GRADES]}
+                    onChange={(grades) => {
+                      setStudentGrade(grades[grades.length - 1] ?? null);
+                      setError("");
+                    }}
+                    single
+                  />
+                  <small>注册后进入对应年级，内容自动匹配。</small>
+                </div>
+              ) : (
+                <div className="grade-select-block">
+                  <span className="field-label">管理年级</span>
+                  <GradePicker
+                    selected={teacherGrades}
+                    available={[...GRADES]}
+                    onChange={setTeacherGrades}
+                  />
+                  <small>可以同时管理三个年级，之后可在个人资料中调整。</small>
+                </div>
+              )}
 
               <label>
                 姓名
@@ -205,7 +258,9 @@ export function AuthPage() {
               ? "正在处理…"
               : mode === "login"
                 ? "登录"
-                : "注册并进入"}
+                : role === "student"
+                  ? `进入${studentGrade ?? "所选年级"}`
+                  : "保存账号并进入工作台"}
           </button>
         </form>
 
