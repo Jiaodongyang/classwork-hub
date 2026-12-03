@@ -1,86 +1,138 @@
-# GitHub 建仓说明
+# GitHub 仓库说明
 
-## 推荐仓库信息
+## 1. 仓库基本信息
 
-**Repository name**
+仓库名：
 
 ```text
 classwork-hub
 ```
 
-**Description**
+Description：
 
 ```text
-面向中小型补习班的移动端班级作业与试卷管理平台：班级邀请、作业提交与批改、试卷库、公告和统计。
+面向中小型补习班的移动端作业与试卷管理平台：年级直达、作业提交与批改、试卷库、公告和统计。
 ```
 
-**Topics**
+Topics：
 
 ```text
-education, homework, classroom-management, fastapi, react, sqlite, h5, wechat
+education, homework, classroom-management, fastapi, react, sqlite, h5
 ```
 
-**Visibility**
+当前远程仓库：
 
-建议先创建私有仓库，完成开发和真人试跑后再决定是否公开。项目会涉及手机号、学生姓名、作业图片等个人信息，不应在公开仓库中包含真实业务数据。
+```text
+https://github.com/Jiaodongyang/classwork-hub.git
+```
 
-## 网页创建步骤
+建议保持 Private。项目会涉及姓名、手机号、作业图片和试卷，公开前必须确认仓库没有真实业务数据。
 
-1. 登录 GitHub。
-2. 点击右上角 `+`，选择 `New repository`。
-3. Repository name 填入 `classwork-hub`。
-4. Description 粘贴上面的仓库描述。
-5. 选择 `Private` 或 `Public`。
-6. 不要勾选自动创建 README、`.gitignore` 或 License，因为本地已有文件。
-7. 创建仓库后复制仓库地址。
+## 2. 当前仓库状态
 
-## 初始化本地仓库
+- 正式目录：`C:\Users\lenovo\Documents\Codex\classwork-hub`
+- 当前分支：`main`
+- 远程名：`origin`
+- 远程地址：`https://github.com/Jiaodongyang/classwork-hub.git`
+- 本地已有提交历史，不需要再次执行 `git init`。
+- 远程已经存在，不需要重新创建仓库。
 
-本项目本地仓库已经初始化，不需要重复执行 `git init`。新环境或重新迁移仓库时可参考以下命令：
+## 3. 首次在其他电脑恢复
 
-在 PyCharm 的 Terminal 中执行：
+其他电脑只需要克隆已有仓库：
+
+```powershell
+git clone https://github.com/Jiaodongyang/classwork-hub.git
+cd classwork-hub
+```
+
+若 Git 提示 `dubious ownership`，按错误提示把正式目录加入安全目录，而不是删除仓库：
+
+```powershell
+git config --global --add safe.directory C:/Users/lenovo/Documents/Codex/classwork-hub
+```
+
+如果仓库路径不同，应替换为该电脑上的实际绝对路径。
+
+## 4. 提交前检查
+
+在项目根目录执行：
 
 ```powershell
 cd C:\Users\lenovo\Documents\Codex\classwork-hub
-git init -b main
-git add .
-git commit -m "docs: initialize project plan and experiment log"
-```
-
-当前正式的首次提交为 `1578ba7 docs: initialize project plan and experiment log`。
-
-如果 Git 提示未配置用户信息：
-
-```powershell
-git config --global user.name "你的 GitHub 用户名"
-git config --global user.email "你的 GitHub 邮箱"
-```
-
-## 连接远程仓库
-
-将 `<你的用户名>` 替换为 GitHub 用户名：
-
-```powershell
-git remote add origin https://github.com/<你的用户名>/classwork-hub.git
-git push -u origin main
-```
-
-当前项目尚未配置 `origin`，GitHub 空仓库创建完成后再执行以上命令。
-
-如果使用 SSH：
-
-```powershell
-git remote add origin git@github.com:<你的用户名>/classwork-hub.git
-git push -u origin main
-```
-
-## 推送前检查
-
-```powershell
 git status
+git diff --check
 git remote -v
 git log --oneline --decorate -5
 ```
 
-确认以下内容没有被提交：`.env`、密钥、SQLite 数据库、学生上传文件、真实手机号或名单、`node_modules`、`frontend/dist`、`work/`。
+确认以下内容没有被提交：
 
+- `.env` 或任何真实密钥。
+- SQLite 数据库文件。
+- 学生上传图片、试卷文件和生产备份。
+- 真实姓名、手机号、名单和成绩。
+- `node_modules`、`frontend/dist`、`.tools/`、`work/` 和临时测试目录。
+
+建议先分两次提交：业务代码一次，文档一次。不要使用 `git add -A` 盲目把未知文件加入提交。
+
+## 5. 推荐手工提交步骤
+
+### 第一步：提交业务代码
+
+```powershell
+cd C:\Users\lenovo\Documents\Codex\classwork-hub
+git status
+git diff --check
+git add backend frontend
+git commit -m "feat: add grade-based mobile workspace"
+```
+
+### 第二步：提交产品与实验文档
+
+```powershell
+git add README.md docs
+git commit -m "docs: align grade-based product specification"
+```
+
+### 第三步：再次确认
+
+```powershell
+git status
+git log --oneline --decorate -5
+```
+
+### 第四步：推送到 GitHub
+
+```powershell
+git push origin main
+```
+
+本说明只提供命令，本项目不会自动替用户提交或推送。
+
+## 6. 推送被拒绝时
+
+如果提示远程包含本地没有的提交，先拉取并变基：
+
+```powershell
+git pull --rebase origin main
+git status
+git push origin main
+```
+
+发生冲突时，逐个检查冲突文件并重新运行后端测试和前端构建，然后提交。不要使用 `git push --force`，也不要执行 `git reset --hard`。
+
+## 7. GitHub 网页设置
+
+在仓库首页 `About` 区域填写：
+
+- Description：使用本文开头的统一描述。
+- Topics：只保留 `education`、`homework`、`classroom-management`、`fastapi`、`react`、`sqlite`、`h5`。
+- 不建议添加 `wechat`，因为当前产品是 Web H5，微信只是浏览器入口，不是微信小程序。
+
+提交前最终确认：
+
+```powershell
+git status
+git diff --check
+```
